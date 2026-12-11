@@ -392,4 +392,8 @@ User focus notes: ${safeNotes}`;
   });
 }
 
-startServer();
+export { timingSafeMatch, parseValidatedImage, sanitizeTextField, createRateLimiter };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  startServer();
+}
