@@ -349,7 +349,8 @@ User focus notes: ${safeNotes}`;
   // Vite Integration
   if (process.env.NODE_ENV === 'production') {
     app.use(express.static(path.join(__dirname, 'dist')));
-    app.get('*', (_req, res) => {
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       res.sendFile(path.join(__dirname, 'dist', 'index.html'));
     });
   } else {
@@ -358,7 +359,7 @@ User focus notes: ${safeNotes}`;
       appType: 'custom',
     });
     app.use(vite.middlewares);
-    app.use('*', async (req, res, next) => {
+    app.use(async (req, res, next) => {
       const url = req.originalUrl;
       try {
         const template = await vite.transformIndexHtml(
