@@ -24,12 +24,19 @@ npm install
 npm run dev
 ```
 
+For a production-style local run, build the frontend first:
+
+```bash
+npm run build
+npm start
+```
+
 ## Scripts
 
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start development server (`tsx server.ts`) |
-| `npm start` | Start server (`tsx server.ts`) |
+| `npm start` | Serve the production build (`NODE_ENV=production tsx server.ts`) |
 | `npm run lint` | Run TypeScript typecheck (`tsc --noEmit`) |
 | `npm run build` | Build production frontend bundle (`vite build`) |
 | `npm run journeys` | Run automated web journeys & verification suite |

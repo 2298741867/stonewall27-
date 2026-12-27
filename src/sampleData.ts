@@ -1,11 +1,11 @@
 import { RoomScan } from './types';
 
-// Clean SVG room representations for sample rooms so they render crisp without external image loading failures
+// Local sample photos so the studio still works offline and analysis can send real image bytes.
 export const SAMPLE_ROOM_IMAGES = {
-  librarySuite: 'https://images.unsplash.com/photo-1507089947368-19c1da9775ae?auto=format&fit=crop&w=1000&q=80',
-  studioLiving: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1000&q=80',
-  masterCloset: 'https://images.unsplash.com/photo-1558882224-dda166733046?auto=format&fit=crop&w=1000&q=80',
-  kitchenIsland: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=1000&q=80',
+  librarySuite: '/samples/library-suite.jpg',
+  studioLiving: '/samples/studio-living.jpg',
+  masterCloset: '/samples/master-closet.jpg',
+  kitchenIsland: '/samples/kitchen-island.jpg',
 };
 
 export const INITIAL_SCANS: RoomScan[] = [
@@ -18,7 +18,7 @@ export const INITIAL_SCANS: RoomScan[] = [
     clutterVolumeScore: 72,
     efficiencyIndex: '+12',
     atmosphericShift: 'Zen / Minimalist',
-    summary: 'High paper stack density on primary desk surface with cable chaos in the lower right quadrant. Visual noise can be reduced by 45% through vertical book grouping and concealed cable routing.',
+    summary: 'Open books, loose papers, and a task lamp crowd the primary desk, while the surrounding shelves are packed with mixed-height volumes. Visual noise can be reduced by 45% through vertical book grouping and clearing the central work surface.',
     objectGroups: [
       {
         category: 'Unorganized Paperwork & Mail',
@@ -27,10 +27,10 @@ export const INITIAL_SCANS: RoomScan[] = [
         recommendedAction: 'Consolidate into single archival box or binder.'
       },
       {
-        category: 'Exposed Cable Assemblies',
-        itemCountEstimate: 7,
+        category: 'Loose Desk Papers & Open Volumes',
+        itemCountEstimate: 9,
         impact: 'High',
-        recommendedAction: 'Route through under-desk conduit rail.'
+        recommendedAction: 'Return books to shelves and file loose papers in one tray.'
       },
       {
         category: 'Misaligned Shelving Literature',
@@ -68,13 +68,13 @@ export const INITIAL_SCANS: RoomScan[] = [
       },
       {
         id: 'sug-3',
-        title: 'Cable bundle enclosure & concealment',
-        zoneTag: 'Floor / Wall Junction',
+        title: 'Clear the desk lamp and paper zone',
+        zoneTag: 'Desk / Lamp Zone',
         priority: 'High',
         timeEstimateMinutes: 12,
         visualNoiseReductionPct: 25,
-        description: 'Enclose peripheral wires in black matte sleeve, securing behind desk leg for seamless silhouette.',
-        targetCoordinates: { x: 20, y: 80 }
+        description: 'Return the open reference books to the nearest shelf and leave only the task lamp on the right side of the desk.',
+        targetCoordinates: { x: 78, y: 72 }
       }
     ],
     declutterSteps: [
@@ -87,8 +87,8 @@ export const INITIAL_SCANS: RoomScan[] = [
       },
       {
         stepNumber: 2,
-        title: 'Bundle Power & Data Lines',
-        detail: 'Gather 5 loose power cables using velcro ties and attach to lower frame.',
+        title: 'Return Open Volumes to Shelves',
+        detail: 'Close the open reference books and reshelve them by height, leaving a small gap on each tier.',
         estimatedMinutes: 10,
         completed: false
       },

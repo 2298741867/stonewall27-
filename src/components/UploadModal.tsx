@@ -1,12 +1,14 @@
 import React, { useState, useRef } from 'react';
 import { Upload, X, Sparkles, Check, Image as ImageIcon, ArrowRight, Loader2 } from 'lucide-react';
 import { SAMPLE_ROOM_IMAGES } from '../sampleData';
+import { validateImageFile } from '../imageUtils';
 
 interface UploadModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAnalyze: (imageDataUrl: string, roomType: string, notes: string) => Promise<void>;
   isLoading: boolean;
+  errorMessage?: string | null;
 }
 
 export const UploadModal: React.FC<UploadModalProps> = ({
@@ -14,11 +16,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   onClose,
   onAnalyze,
   isLoading,
+  errorMessage,
 }) => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [roomType, setRoomType] = useState<string>('Home Office / Library');
   const [notes, setNotes] = useState<string>('');
   const [isDragging, setIsDragging] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
@@ -31,13 +35,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   };
 
   const processFile = (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file (JPEG, PNG, WebP).');
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setLocalError(validationError);
       return;
     }
     const reader = new FileReader();
     reader.onload = (e) => {
       if (e.target?.result) {
+        setLocalError(null);
         setSelectedImage(e.target.result as string);
       }
     };
@@ -63,6 +69,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   };
 
   const handleSelectSample = (url: string, defaultRoomType: string) => {
+    setLocalError(null);
     setSelectedImage(url);
     setRoomType(defaultRoomType);
   };
@@ -75,7 +82,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-[#FDFCFB] border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 md:p-8 relative shadow-[16px_16px_0px_#1A1A1A]">
+      <div className="bg-[#FDFCFB] border-2 border-black w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 md:p-8 pb-10 relative shadow-[16px_16px_0px_#1A1A1A]">
         <button
           onClick={onClose}
           disabled={isLoading}
@@ -97,13 +104,19 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
+          {(localError || errorMessage) && (
+            <div className="border border-black bg-[#FF5F00] text-white px-4 py-3 font-mono-code text-[11px] uppercase font-bold">
+              {localError || errorMessage}
+            </div>
+          )}
+
           {/* File Dropzone */}
           <div
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed border-black p-8 text-center cursor-pointer transition-all flex flex-col items-center justify-center min-h-[220px] relative ${
+            className={`border-2 border-dashed border-black p-6 text-center cursor-pointer transition-all flex flex-col items-center justify-center min-h-[180px] relative ${
               isDragging
                 ? 'bg-[#FF5F00]/10 border-[#FF5F00]'
                 : selectedImage
@@ -115,7 +128,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               type="file"
               ref={fileInputRef}
               onChange={handleFileChange}
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="hidden"
             />
 
@@ -140,7 +153,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                     Drag Room Photo Here or Click to Browse
                   </p>
                   <p className="text-xs opacity-50 mt-1">
-                    Supports JPG, PNG, WEBP up to 20MB
+                    Supports JPG, PNG, WEBP up to 7.5MB
                   </p>
                 </div>
               </div>
@@ -168,7 +181,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => handleSelectSample(SAMPLE_ROOM_IMAGES.studioLiving, 'Living Area')}
+                onClick={() => handleSelectSample(SAMPLE_ROOM_IMAGES.studioLiving, 'Living Area / Lounge')}
                 className={`border border-black p-2 text-left hover:border-[#FF5F00] transition-colors bg-white ${
                   selectedImage === SAMPLE_ROOM_IMAGES.studioLiving ? 'ring-2 ring-[#FF5F00] bg-[#FF5F00]/5' : ''
                 }`}
