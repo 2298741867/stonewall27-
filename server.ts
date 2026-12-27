@@ -118,6 +118,15 @@ function guardApiAccess(req: express.Request, res: express.Response, next: expre
   return next();
 }
 
+const BASE64_PAYLOAD_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function sniffImageMime(base64Data: string): string | null {
+  if (base64Data.startsWith('/9j/')) return 'image/jpeg';
+  if (base64Data.startsWith('iVBOR')) return 'image/png';
+  if (base64Data.startsWith('UklGR')) return 'image/webp';
+  return null;
+}
+
 function parseValidatedImage(image: unknown): { mimeType: string; base64Data: string } | { error: string } {
   if (typeof image !== 'string' || !image.trim()) {
     return { error: 'Image data is required.' };
@@ -129,6 +138,10 @@ function parseValidatedImage(image: unknown): { mimeType: string; base64Data: st
   let mimeType = 'image/jpeg';
   let base64Data = image.trim();
 
+  if (/^https?:\/\//i.test(base64Data) || (base64Data.startsWith('/') && !base64Data.startsWith('/9j/'))) {
+    return { error: 'Image must be a base64 data URL, not a remote or local path.' };
+  }
+
   if (base64Data.startsWith('data:')) {
     const matches = base64Data.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/);
     if (!matches) {
@@ -136,13 +149,40 @@ function parseValidatedImage(image: unknown): { mimeType: string; base64Data: st
     }
     mimeType = matches[1].toLowerCase();
     base64Data = matches[2].replace(/\s+/g, '');
+  } else {
+    base64Data = base64Data.replace(/\s+/g, '');
   }
 
   if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
     return { error: 'Unsupported image format. Allowed types: image/jpeg, image/png, image/webp.' };
   }
 
+  if (!BASE64_PAYLOAD_RE.test(base64Data) || base64Data.length % 4 !== 0) {
+    return { error: 'Invalid image encoding. Expected base64 image data.' };
+  }
+
+  const sniffed = sniffImageMime(base64Data);
+  if (!sniffed) {
+    return { error: 'Image bytes do not match a supported JPEG, PNG, or WebP file.' };
+  }
+  if (sniffed !== mimeType) {
+    return { error: 'Image MIME type does not match the file contents.' };
+  }
+
   return { mimeType, base64Data };
+}
+
+function parseModelJson(text: string): unknown {
+  const trimmed = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+  return JSON.parse(trimmed || '{}');
+}
+
+function sendSafeServerError(res: express.Response, err: unknown, fallback: string) {
+  const message = err instanceof Error ? err.message : '';
+  if (message.includes('GEMINI_API_KEY')) {
+    return res.status(503).json({ error: 'GEMINI_API_KEY environment variable is missing.' });
+  }
+  return res.status(500).json({ error: fallback });
 }
 
 function sanitizeTextField(value: unknown, fallback: string, maxLen = MAX_TEXT_FIELD_LENGTH): string {
@@ -285,11 +325,17 @@ User focus notes: ${safeNotes}`;
       });
 
       const jsonStr = response.text || '{}';
-      const parsed = JSON.parse(jsonStr);
+      let parsed: unknown;
+      try {
+        parsed = parseModelJson(jsonStr);
+      } catch (parseErr) {
+        console.error('Error parsing room analysis JSON:', parseErr);
+        return res.status(502).json({ error: 'AI analysis returned an unreadable response.' });
+      }
       res.json(parsed);
     } catch (err: any) {
       console.error('Error analyzing room:', err);
-      res.status(500).json({ error: err.message || 'Failed to analyze room' });
+      sendSafeServerError(res, err, 'Failed to analyze room');
     }
   });
 
@@ -329,7 +375,8 @@ User focus notes: ${safeNotes}`;
       if (response.candidates?.[0]?.content?.parts) {
         for (const part of response.candidates[0].content.parts) {
           if (part.inlineData?.data) {
-            generatedImg = `data:image/png;base64,${part.inlineData.data}`;
+            const mime = part.inlineData.mimeType || 'image/png';
+            generatedImg = `data:${mime};base64,${part.inlineData.data}`;
             break;
           }
         }
@@ -342,58 +389,51 @@ User focus notes: ${safeNotes}`;
       res.json({ imageUrl: generatedImg });
     } catch (err: any) {
       console.error('Error generating vision render:', err);
-      res.status(500).json({ error: err.message || 'Failed to generate AI vision render' });
+      sendSafeServerError(res, err, 'Failed to generate AI vision render');
     }
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Not found.' });
   });
 
   // Vite Integration
   if (process.env.NODE_ENV === 'production') {
-    app.use(express.static(path.join(__dirname, 'dist')));
+    const distDir = path.join(__dirname, 'dist');
+    app.use(express.static(distDir));
     app.use((req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-      res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+      if (path.extname(req.path)) {
+        return res.status(404).end();
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'custom',
+      appType: 'spa',
     });
     app.use(vite.middlewares);
-    app.use(async (req, res, next) => {
-      const url = req.originalUrl;
-      try {
-        const template = await vite.transformIndexHtml(
-          url,
-          `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Clutterless — Studio Design Intelligence</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:ital,wght@0,100..900;1,100..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" rel="stylesheet">
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
-</html>`
-        );
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
-      } catch (e) {
-        vite.ssrFixStacktrace(e as Error);
-        next(e);
-      }
-    });
   }
+
+  app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      return res.status(413).json({ error: 'Request payload too large.' });
+    }
+    if (err instanceof SyntaxError && 'body' in err) {
+      return res.status(400).json({ error: 'Invalid JSON payload.' });
+    }
+    console.error('Unhandled server error:', err);
+    return res.status(500).json({ error: 'Internal server error.' });
+  });
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Clutterless server running on http://0.0.0.0:${PORT}`);
   });
 }
 
-export { timingSafeMatch, parseValidatedImage, sanitizeTextField, createRateLimiter };
+export { timingSafeMatch, parseValidatedImage, sanitizeTextField, createRateLimiter, parseModelJson };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   startServer();

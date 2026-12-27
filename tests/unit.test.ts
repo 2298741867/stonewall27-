@@ -3,10 +3,12 @@ import { EventEmitter } from 'node:events';
 import { describe, it } from 'node:test';
 import {
   createRateLimiter,
+  parseModelJson,
   parseValidatedImage,
   sanitizeTextField,
   timingSafeMatch,
 } from '../server.ts';
+import { isAllowedImageType, validateImageFile } from '../src/imageUtils.ts';
 
 describe('stonewall27- Clutterless server guards & validators', () => {
   it('timingSafeMatch validates tokens in constant time', () => {
@@ -38,6 +40,21 @@ describe('stonewall27- Clutterless server guards & validators', () => {
     const tooLarge = parseValidatedImage('a'.repeat(10 * 1024 * 1024 + 10));
     assert.ok('error' in tooLarge);
     assert.match(tooLarge.error, /maximum allowed size/);
+
+    const remoteUrl = parseValidatedImage('https://images.unsplash.com/photo-1507089947368-19c1da9775ae');
+    assert.ok('error' in remoteUrl);
+    assert.match(remoteUrl.error, /base64 data URL/);
+
+    const localPath = parseValidatedImage('/samples/library-suite.jpg');
+    assert.ok('error' in localPath);
+
+    const notBase64 = parseValidatedImage('this is not base64!!!');
+    assert.ok('error' in notBase64);
+    assert.match(notBase64.error, /base64|JPEG, PNG, or WebP/);
+
+    const mimeMismatch = parseValidatedImage('data:image/png;base64,/9j/4AAQSkZJRg==');
+    assert.ok('error' in mimeMismatch);
+    assert.match(mimeMismatch.error, /does not match/);
   });
 
   it('sanitizeTextField normalizes newlines, applies fallbacks, and enforces length caps', () => {
@@ -88,5 +105,17 @@ describe('stonewall27- Clutterless server guards & validators', () => {
     assert.equal(thirdCalled, false);
     assert.equal(thirdRes.statusCode, 429);
     assert.ok(Number(thirdRes.headers['Retry-After']) > 0);
+  });
+
+  it('parseModelJson accepts fenced model output and client helpers reject unsafe uploads', () => {
+    assert.deepEqual(parseModelJson('```json\n{"roomName":"Loft"}\n```'), { roomName: 'Loft' });
+    assert.equal(isAllowedImageType('image/gif'), false);
+    assert.equal(isAllowedImageType('image/webp'), true);
+
+    const gif = { type: 'image/gif', size: 1200 } as File;
+    assert.match(validateImageFile(gif) || '', /JPEG, PNG, or WebP/);
+
+    const huge = { type: 'image/jpeg', size: 8 * 1024 * 1024 } as File;
+    assert.match(validateImageFile(huge) || '', /7.5MB/);
   });
 });

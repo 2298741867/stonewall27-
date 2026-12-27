@@ -7,6 +7,7 @@ import { MethodologyView } from './components/MethodologyView';
 import { UploadModal } from './components/UploadModal';
 import { INITIAL_SCANS } from './sampleData';
 import { RoomScan } from './types';
+import { imageSrcToDataUrl } from './imageUtils';
 
 export default function App() {
   const [scans, setScans] = useState<RoomScan[]>(INITIAL_SCANS);
@@ -24,10 +25,11 @@ export default function App() {
     setErrorMessage(null);
 
     try {
+      const image = await imageSrcToDataUrl(imageDataUrl);
       const response = await fetch('/api/analyze-room', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: imageDataUrl, roomType, notes }),
+        body: JSON.stringify({ image, roomType, notes }),
       });
 
       if (!response.ok) {
@@ -48,7 +50,7 @@ export default function App() {
           hour: '2-digit',
           minute: '2-digit',
         }),
-        imageUrl: imageDataUrl,
+        imageUrl: image,
         clutterVolumeScore: result.clutterVolumeScore ?? 65,
         efficiencyIndex: result.efficiencyIndex || '+15',
         atmosphericShift: result.atmosphericShift || 'Zen / Minimal',
@@ -91,12 +93,13 @@ export default function App() {
     setErrorMessage(null);
 
     try {
+      const image = await imageSrcToDataUrl(scanToRender.imageUrl);
       const response = await fetch('/api/generate-vision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           visionPrompt: scanToRender.visionConceptPrompt,
-          image: scanToRender.imageUrl,
+          image,
         }),
       });
 
@@ -129,8 +132,8 @@ export default function App() {
         totalScansCount={scans.length}
       />
 
-      {errorMessage && (
-        <div className="bg-[#FF5F00] text-white px-6 py-2.5 font-mono-code text-xs font-bold uppercase flex items-center justify-between z-40 border-b border-black">
+      {errorMessage && !isUploadOpen && (
+        <div className="bg-[#FF5F00] text-white px-6 py-2.5 font-mono-code text-xs font-bold uppercase flex items-center justify-between z-[60] border-b border-black relative">
           <span>Error: {errorMessage}</span>
           <button
             onClick={() => setErrorMessage(null)}
@@ -144,6 +147,7 @@ export default function App() {
       <main className="flex-1 flex overflow-hidden relative">
         {activeTab === 'dashboard' && activeScan && (
           <WorkspaceView
+            key={activeScan.id}
             scan={activeScan}
             onNewScanClick={() => setIsUploadOpen(true)}
             onUpdateScan={handleUpdateScan}
@@ -176,6 +180,7 @@ export default function App() {
         onClose={() => setIsUploadOpen(false)}
         onAnalyze={handleAnalyzeRoom}
         isLoading={isLoading}
+        errorMessage={errorMessage}
       />
     </div>
   );
